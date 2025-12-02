@@ -1,0 +1,341 @@
+<div class="chat-app-container">
+  <!-- Sidebar -->
+  <aside class="chat-sidebar" [class.collapsed]="!showHistorySidebar">
+    <div class="sidebar-header">
+      <div class="app-branding">
+        <div class="app-logo">🏗️</div>
+        <div class="app-title" *ngIf="showHistorySidebar">
+          <h2>Builderz</h2>
+          <span>AI Assistant</span>
+        </div>
+      </div>
+      
+      <button *ngIf="showHistorySidebar" 
+              class="new-chat-btn" 
+              (click)="startNewChat()"
+              pTooltip="Nouvelle conversation (Ctrl+N)"
+              tooltipPosition="right">
+        <i class="pi pi-plus"></i>
+        <span>Nouvelle conversation</span>
+      </button>
+    </div>
+
+    <div class="sidebar-search" *ngIf="showHistorySidebar">
+      <span class="p-input-icon-left w-full">
+        <i class="pi pi-search"></i>
+        <input type="text" 
+               pInputText 
+               [(ngModel)]="historySearchQuery"
+               (ngModelChange)="filterHistory()"
+               placeholder="Rechercher..."
+               class="w-full" />
+      </span>
+    </div>
+
+    <div class="sidebar-content" *ngIf="showHistorySidebar">
+      <div class="history-list">
+        <div class="history-section">
+          <h4 class="section-title">
+            <i class="pi pi-clock"></i>
+            Récent
+          </h4>
+          
+          <div *ngFor="let session of filteredHistory.slice(0, 10)" 
+               class="history-item"
+               [class.active]="currentSession?.id === session.id"
+               (click)="loadChatSession(session)">
+            <div class="history-item-icon">
+              {{ getCategoryIcon(session.category) }}
+            </div>
+            <div class="history-item-content">
+              <div class="history-item-title">{{ session.title }}</div>
+              <div class="history-item-meta">
+                <span class="message-count">
+                  <i class="pi pi-comments"></i>
+                  {{ getMessageCount(session) }}
+                </span>
+                <span class="history-item-date">{{ formatDate(session.updatedAt) }}</span>
+              </div>
+            </div>
+            <div class="history-item-actions">
+              <button class="action-btn" 
+                      (click)="editSessionTitle(session, $event)"
+                      pTooltip="Renommer"
+                      tooltipPosition="left">
+                <i class="pi pi-pencil"></i>
+              </button>
+              <button class="action-btn delete" 
+                      (click)="deleteSession(session, $event)"
+                      pTooltip="Supprimer"
+                      tooltipPosition="left">
+                <i class="pi pi-trash"></i>
+              </button>
+            </div>
+          </div>
+
+          <div *ngIf="filteredHistory.length === 0" class="empty-history">
+            <i class="pi pi-inbox"></i>
+            <p>Aucun historique trouvé</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sidebar-footer" *ngIf="showHistorySidebar">
+      <button class="footer-btn" (click)="openstats()">
+        <i class="pi pi-chart-line"></i>
+        <span>Statistiques</span>
+      </button>
+      <button class="footer-btn" (click)="exportHistory()">
+        <i class="pi pi-download"></i>
+        <span>Exporter</span>
+      </button>
+      <label class="footer-btn" for="import-file">
+        <i class="pi pi-upload"></i>
+        <span>Importer</span>
+        <input type="file" 
+               id="import-file" 
+               accept=".json" 
+               (change)="importHistory($event)" 
+               style="display: none;" />
+      </label>
+      <button class="footer-btn" (click)="openSettings()">
+        <i class="pi pi-cog"></i>
+        <span>Paramètres</span>
+      </button>
+    </div>
+
+    <button class="sidebar-toggle" (click)="toggleHistorySidebar()">
+      <i [class]="showHistorySidebar ? 'pi pi-angle-left' : 'pi pi-angle-right'"></i>
+    </button>
+  </aside>
+
+  <!-- Main Chat Area -->
+  <main class="chat-main">
+    <div class="chat-container">
+      <!-- Chat Header -->
+      <div class="chat-main-header">
+        <div class="current-session-info">
+          <h3>{{ currentSession?.title || 'Nouvelle conversation' }}</h3>
+          <span class="session-meta" *ngIf="currentSession">
+            {{ messages.length }} message(s) · {{ formatDate(currentSession.updatedAt) }}
+          </span>
+        </div>
+        <div class="header-actions">
+          <button class="header-action-btn" 
+                  (click)="clearAllHistory()"
+                  pTooltip="Effacer l'historique"
+                  tooltipPosition="bottom">
+            <i class="pi pi-trash"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Messages Area -->
+      <div class="chat-messages-container" #chatBox>
+        <div class="messages-wrapper">
+          <div *ngFor="let msg of messages; let i = index" 
+               [ngClass]="{
+                 'message-wrapper': true,
+                 'user-message': msg.sender === 'user',
+                 'bot-message': msg.sender === 'bot',
+                 'error-message': msg.isError
+               }">
+            <div class="message-avatar">
+              <span *ngIf="msg.sender === 'bot'" class="bot-avatar-icon">🏗️</span>
+              <i *ngIf="msg.sender === 'user'" class="pi pi-user user-avatar-icon"></i>
+            </div>
+            
+            <div class="message-content-wrapper">
+              <div class="message-header" *ngIf="msg.sender === 'bot'">
+                <span class="message-sender">Builderz Assistant</span>
+                <span class="message-badge">AI</span>
+              </div>
+              
+              <div class="message-bubble">
+                <div class="message-text" [innerHTML]="msg.text | split"></div>
+              </div>
+              
+              <div class="message-footer">
+                <span class="message-time">{{ formatTime(msg.timestamp) }}</span>
+                <div class="message-actions">
+                  <button class="message-action-btn" 
+                          (click)="copyMessage(msg)"
+                          pTooltip="Copier">
+                    <i class="pi pi-copy"></i>
+                  </button>
+                  <button *ngIf="msg.sender === 'bot' && i === messages.length - 1" 
+                          class="message-action-btn"
+                          (click)="regenerateResponse(msg)"
+                          pTooltip="Régénérer">
+                    <i class="pi pi-refresh"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Typing Indicator -->
+          <div *ngIf="isBotTyping" class="message-wrapper bot-message">
+            <div class="message-avatar">
+              <span class="bot-avatar-icon">🏗️</span>
+            </div>
+            <div class="message-content-wrapper">
+              <div class="message-bubble typing-bubble">
+                <div class="typing-indicator">
+                  <span></span>
+                  <span></span>
+                  <span></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Empty State -->
+          <div *ngIf="messages.length === 0 && !isBotTyping" class="empty-chat-state">
+            <div class="empty-state-icon">🏗️</div>
+            <h2>Bienvenue sur Builderz AI</h2>
+            <p>Votre assistant intelligent pour la gestion de projets de construction</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Replies -->
+      <div class="quick-replies-section" *ngIf="messages.length === 0">
+        <h4>Suggestions rapides</h4>
+        <div class="quick-replies-grid">
+          <button *ngFor="let reply of quickReplies" 
+                  class="quick-reply-btn"
+                  (click)="sendQuickReply(reply.prompt)">
+            <span class="quick-reply-icon">{{ reply.icon }}</span>
+            <span class="quick-reply-label">{{ reply.label }}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Input Area -->
+      <div class="chat-input-section">
+        <div class="input-container">
+          <div class="input-wrapper">
+            <textarea #messageInput
+                      class="message-input" 
+                      [(ngModel)]="userInput"
+                      (keydown)="handleKeyPress($event)"
+                      [disabled]="isBotTyping"
+                      placeholder="Posez votre question sur la construction..."
+                      rows="1"></textarea>
+          </div>
+          
+          <button class="send-button" 
+                  (click)="sendMessage()" 
+                  [disabled]="!userInput.trim() || isBotTyping"
+                  [class.sending]="isBotTyping">
+            <i [class]="isBotTyping ? 'pi pi-spin pi-spinner' : 'pi pi-send'"></i>
+          </button>
+        </div>
+        
+        <div class="input-footer">
+          <span class="input-hint">
+            <i class="pi pi-info-circle"></i>
+            Appuyez sur Entrée pour envoyer, Shift+Entrée pour un saut de ligne
+          </span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Settings Dialog -->
+  <p-dialog [(visible)]="showSettingsDialog" 
+            [modal]="true" 
+            [style]="{width: '500px'}"
+            header="Paramètres">
+    <div class="settings-content">
+      <div class="setting-group">
+        <label>Thème</label>
+        <div class="theme-selector">
+          <button [class.active]="preferences.theme === 'light'" 
+                  (click)="preferences.theme = 'light'">
+            <i class="pi pi-sun"></i> Clair
+          </button>
+          <button [class.active]="preferences.theme === 'dark'" 
+                  (click)="preferences.theme = 'dark'">
+            <i class="pi pi-moon"></i> Sombre
+          </button>
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <label>Langue</label>
+        <select [(ngModel)]="preferences.language" class="setting-select">
+          <option value="fr">Français</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+
+      <div class="setting-group">
+        <label class="checkbox-label">
+          <input type="checkbox" [(ngModel)]="preferences.soundEnabled" />
+          <span>Activer les sons de notification</span>
+        </label>
+      </div>
+    </div>
+    
+    <ng-template pTemplate="footer">
+      <button pButton label="Annuler" 
+              class="p-button-text" 
+              (click)="showSettingsDialog = false"></button>
+      <button pButton label="Enregistrer" 
+              (click)="savePreferences()"></button>
+    </ng-template>
+  </p-dialog>
+
+  <!-- stats Dialog -->
+  <p-dialog [(visible)]="showStatsDialog" 
+            [modal]="true" 
+            [style]="{width: '600px'}"
+            header="Statistiques d'utilisation">
+    <div class="stats-content" *ngIf="stats">
+      <div class="stat-card">
+        <div class="stat-icon">💬</div>
+        <div class="stat-info">
+          <h4>{{ stats.totalSessions }}</h4>
+          <p>Conversations</p>
+        </div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-icon">✉️</div>
+        <div class="stat-info">
+          <h4>{{ stats.totalMessages }}</h4>
+          <p>Messages totaux</p>
+        </div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-icon">👤</div>
+        <div class="stat-info">
+          <h4>{{ stats.userMessages }}</h4>
+          <p>Vos messages</p>
+        </div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-icon">🤖</div>
+        <div class="stat-info">
+          <h4>{{ stats.botMessages }}</h4>
+          <p>Réponses du bot</p>
+        </div>
+      </div>
+
+      <div class="stat-card full-width">
+        <div class="stat-icon">📊</div>
+        <div class="stat-info">
+          <h4>{{ stats.averageMessagesPerSession }}</h4>
+          <p>Messages par conversation (moyenne)</p>
+        </div>
+      </div>
+    </div>
+  </p-dialog>
+
+  <p-toast position="top-right"></p-toast>
+</div>
